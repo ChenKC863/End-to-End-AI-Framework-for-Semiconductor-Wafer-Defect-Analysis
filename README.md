@@ -222,7 +222,7 @@ Published images can be inspected at [Docker Hub](https://hub.docker.com/r/steve
 
 ```powershell
 docker pull steven710382/wafer-model:S
-docker image inspect steven710382/wafer-model:S --format '{{json .Config.Cmd}}'
+docker image inspect steven710382/wafer-model:S --format 'Entrypoint={{json .Config.Entrypoint}} Cmd={{json .Config.Cmd}}'
 ```
 
 If the image starts the API service described above, run:
