@@ -170,6 +170,8 @@ Run commands from the repository root. The examples below use Windows PowerShell
 
 **Server — PowerShell**
 
+If your inference environment is named `.venv`, use `.\.venv\Scripts\python.exe` in the last command below. Leave this terminal running while you test the client in a second terminal.
+
 ```powershell
 $variant = 'S'  # Choose S or M
 $env:ONNX_MODEL_PATH = "model/$variant/best_model.onnx"
@@ -187,7 +189,7 @@ API documentation: http://127.0.0.1:8000/docs.
 
 **Java client — another PowerShell terminal**
 
-With a JDK installed (JDK 11 or later recommended), compile from the project root:
+Use a JDK (JDK 11 or later recommended). Run `java -version` and `javac -version` in the second terminal. If PowerShell cannot find `javac`, ensure the JDK’s `bin` directory is on `PATH` and restart the terminal or IDE. Then compile and run from the project root.
 
 ```powershell
 javac -encoding UTF-8 java_client/WaferDefectClient.java
@@ -202,7 +204,15 @@ Alternatively:
 curl.exe -X POST -F "file=@java_client/test.jpg" http://127.0.0.1:8000/predict
 ```
 
-A successful request returns HTTP 200 and JSON containing `predicted_class`, `confidence`, and `probabilities`. Values depend on the supplied image and model. Record actual responses when presenting results.
+A successful request returns HTTP 200 and JSON containing `predicted_class`, `confidence`, and `probabilities`. Values depend on the supplied image and model.
+
+#### Java client inference result
+
+The Java client running on Microsoft OpenJDK 21 uploaded `java_client/test.jpg` to `POST /predict`. FastAPI returned **HTTP 200**. EfficientNetV2-S running in ONNX Runtime predicted **Center** with **96.22% confidence**, matching the curl result for the same image. This confidence applies to one prediction and does not measure overall accuracy.
+
+![FastAPI request log on the left and Java client output showing HTTP 200 and the Center prediction on the right](docs/images/java-inference-s-4634dd9d.png)
+
+The red message at the top right shows an earlier attempt before the JDK was on `PATH`. The successful compilation and response appear below it. The server also reported a scikit-learn version mismatch between the saved label encoder (1.6.1) and the runtime (1.6.0).
 
 #### Proposed Python SDK for wafer inference
 
