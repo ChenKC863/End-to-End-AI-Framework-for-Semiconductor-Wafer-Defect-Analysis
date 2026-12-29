@@ -106,6 +106,15 @@ SEMICONDUCTOR_WAFER/
 ├── docs/                          # Guides, slide drafts, and validation reports
 ├── java_client/
 │   └── WaferDefectClient.java     # Java REST API client source
+├── sdk/
+│   ├── src/wafer_ai_sdk/          # Python HTTP client and typed results
+│   ├── tests/                     # Mocked HTTP tests
+│   ├── pyproject.toml             # Package metadata and build settings
+│   ├── example.py                 # Choose S or M and optional commentary
+│   ├── verify_live.py             # Compare SDK and direct HTTP responses
+│   ├── validation.json            # Initial compatibility report
+│   └── README.md                  # SDK setup and examples
+├── dist/wafer_ai_sdk-1.0.0-py3-none-any.whl
 ├── wafer_features_classwise_S.db  # Dataset S query database
 ├── wafer_features_classwise_M.db  # Dataset M query database
 ├── inference_api.py               # ONNX inference API with Ollama integration
@@ -184,9 +193,13 @@ $env:OLLAMA_MODEL = 'llama3.2:3b'
 .\venv\Scripts\python.exe -m uvicorn inference_api:app --host 127.0.0.1 --port 8000
 ```
 
-The `/predict` endpoint performs classification without calling Ollama. The separate `/predict_with_llm` endpoint adds generated commentary. Its current implementation uses a `/tmp/...` image path; Windows portability and temporary-file handling need correction before documenting it as a verified Windows workflow. Generated commentary is not manufacturing diagnosis evidence.
+Both prediction endpoints process uploads in memory. `/predict` runs classification alone. `/predict_with_llm` also requests commentary from Ollama. The server returns the classification even if commentary fails.
 
 API documentation: http://127.0.0.1:8000/docs.
+
+**Test image for Java, curl and Python**
+
+Provide your own wafer image at `java_client/test.jpg` or pass its path explicitly. The original validation image is not included. Results will vary with the image.
 
 **Java client — another PowerShell terminal**
 
@@ -219,11 +232,11 @@ The Java result matched the curl result for the same image. The confidence appli
 
 The Python SDK sends wafer images to the same FastAPI service as the Java client. The client depends on `httpx`. The server runs ONNX inference and optionally calls Ollama.
 
-**Availability.** Version 1.0.0 was built and tested locally on Windows. The SDK source, wheel and sample image used in these tests are absent from `main`. To try the API from a fresh clone, use the Java or curl commands above with your own image.
+[SDK source and build instructions](sdk/README.md) · [Download the v1.0.0 wheel](dist/wafer_ai_sdk-1.0.0-py3-none-any.whl?raw=true) · [Initial validation report](sdk/validation.json)
 
 ##### Wheel installation in a clean environment
 
-With a copy of `wafer_ai_sdk-1.0.0-py3-none-any.whl` in `dist/`, run these commands from the project root in a second PowerShell terminal. Using the new environment’s interpreter directly keeps the SDK separate from the inference and React environments.
+The wheel is included in `dist/`. Run these commands from the project root in a second PowerShell terminal. Using the new environment’s interpreter directly keeps the SDK separate from the inference and React environments.
 
 ```powershell
 py -3.10 -m venv .venv-sdk-demo
@@ -282,9 +295,9 @@ During the initial compatibility tests, Ollama had no generation model installed
 
 In the local Windows demo, the Python SDK selected EfficientNetV2-M and then EfficientNetV2-S on the same FastAPI server without a restart. With `--llm`, the server also asked `llama3.2:3b` through Ollama to generate Traditional Chinese commentary about the predicted class.
 
-**What the model sees.** ONNX Runtime classifies the image. The revised local prompt gives the language model only the predicted class label. The SDK displays classification confidence separately. The language model receives no image, process measurements or yield records. This workflow does not use the document retrieval or SQL tools in section 7.
+**What the model sees.** ONNX Runtime classifies the image. The server prompt gives the language model only the predicted class label. The SDK displays classification confidence separately. The language model receives no image, process measurements or yield records. This workflow does not use the document retrieval or SQL tools in section 7.
 
-**What is available on GitHub.** The [server on main](inference_api.py) selects its model at startup, uses a `/tmp/` file for commentary and includes confidence in the prompt. The following commands require the local SDK example, installed wheel, sample image and updated server with in-memory uploads and `/models/{variant}/` routes. A fresh clone cannot reproduce this demo yet.
+**Select a model per request.** The [server](inference_api.py) uses the startup model by default. Prefix `/health`, `/predict` or `/predict_with_llm` with `/models/S` or `/models/M` to select a specific model. For example, `GET /models/M/health` loads M and reports its input size. Run `git lfs pull` before startup so both variants have their ONNX models and label encoders.
 
 ##### Run the local demo
 
@@ -309,7 +322,7 @@ Omit `--variant` to use the server default. The first request for another varian
 
 For `java_client/test.jpg`, the M run returned **Center (98.67%)** and generated commentary covering the typical pattern, a hypothesis to investigate, possible yield impact and suggested checks. The response acknowledged that yield data was missing, but used the unsupported term “中心流失”. Treat proposed causes as hypotheses requiring engineering review. **The 98.67% score applies only to image classification.** It gives no measure of confidence in a cause, a yield estimate or a recommendation.
 
-An earlier S request exceeded the server’s 30-second Ollama read timeout. The SDK still returned **Center (96.22%)**. After model warm-up, a retry produced commentary. The local example allows 240 seconds for the SDK request, but the server’s own 30-second timeout still applies. Check `commentary_error` even when the API returns HTTP 200.
+An earlier S request exceeded the server’s 30-second Ollama read timeout. The SDK still returned **Center (96.22%)**. After model warm-up, a retry produced commentary. The SDK example allows 240 seconds for the SDK request, but the server’s own 30-second timeout still applies. Check `commentary_error` even when the API returns HTTP 200.
 
 ### 5. Run the image inference API with Docker
 

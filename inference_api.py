@@ -1,13 +1,16 @@
 import os
+from pathlib import Path
+from threading import Lock
+from typing import Literal
 import numpy as np
 import joblib
 import onnxruntime as ort
 from fastapi import FastAPI, UploadFile, File, HTTPException
-from PIL import Image
+from starlette.concurrency import run_in_threadpool
 import io
 import sys
 import requests
-import tempfile
+
 
 sys.path.append(os.path.dirname(__file__))
 from src.preprocess import preprocess_image_pil
@@ -22,14 +25,38 @@ VARIANT_PATH = os.environ.get("VARIANT_PATH")
 if not ONNX_PATH or not ENCODER_PATH or not VARIANT_PATH:
     raise RuntimeError("Missing required environment variables")
 
-with open(VARIANT_PATH, "r") as f:
-    variant = f.readline().strip()
-    target_size = int(f.readline().strip())
+ModelVariant = Literal["S", "M"]
+_model_lock = Lock()
 
-print(f"Loading {variant} ONNX model from {ONNX_PATH}")
-sess = ort.InferenceSession(ONNX_PATH)
-label_encoder = joblib.load(ENCODER_PATH)
-classes = label_encoder.classes_.tolist()
+
+def load_model(model_path, encoder_path, metadata_path, expected=None):
+    with open(metadata_path, encoding="utf-8") as metadata:
+        name = metadata.readline().strip()
+        size = int(metadata.readline().strip())
+    if name not in ("S", "M") or (expected and name != expected):
+        raise ValueError(f"Unexpected model variant in {metadata_path}")
+    print(f"Loading {name} ONNX model from {model_path}")
+    session = ort.InferenceSession(str(model_path))
+    labels = joblib.load(encoder_path).classes_.tolist()
+    return name, size, session, labels
+
+
+_default = load_model(ONNX_PATH, ENCODER_PATH, VARIANT_PATH)
+variant = _default[0]
+_models = {variant: _default}
+
+
+def get_model(name: ModelVariant):
+    # Load each variant once. Never change the default for other requests.
+    with _model_lock:
+        if name not in _models:
+            folder = Path(__file__).resolve().parent / "model" / name
+            paths = (folder / "best_model.onnx", folder / "label_encoder.pkl", folder / "variant.txt")
+            if not all(path.is_file() for path in paths):
+                raise HTTPException(status_code=503, detail=f"Model {name} is unavailable")
+            _models[name] = load_model(*paths, expected=name)
+        return _models[name]
+
 
 # ---------- Ollama Setting ----------
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/generate")
@@ -48,67 +75,54 @@ def ask_ollama(prompt: str) -> str:
         return f"LLM 呼叫失敗: {str(e)}"
 
 # ---------- API Endpoints ----------
+@app.get("/models/{model_variant}/health")
 @app.get("/health")
-def health():
-    return {"status": "ok", "variant": variant, "target_size": target_size}
+def health(model_variant: ModelVariant = variant):
+    variant_name, target_size, _, _ = get_model(model_variant)
+    return {"status": "ok", "variant": variant_name, "target_size": target_size}
 
+def classify(contents: bytes, model_variant: ModelVariant):
+    _, target_size, sess, classes = get_model(model_variant)
+    with io.BytesIO(contents) as image:
+        tensor = preprocess_image_pil(image, target_size)
+    probs = sess.run(None, {"input": tensor})[0][0]
+    idx = int(np.argmax(probs))
+    return {
+        "predicted_class": classes[idx],
+        "confidence": float(probs[idx]),
+        "probabilities": {cls: float(probs[i]) for i, cls in enumerate(classes)}
+    }
+
+
+@app.post("/models/{model_variant}/predict")
 @app.post("/predict")
-async def predict(file: UploadFile = File(...)):
+async def predict(file: UploadFile = File(...), model_variant: ModelVariant = variant):
     try:
-        # create a temporary file (automatically created in the system temp directory and deleted after use)
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
-            contents = await file.read()
-            tmp.write(contents)
-            tmp_path = tmp.name
-        
-        input_tensor = preprocess_image_pil(tmp_path, target_size)
-        onnx_output = sess.run(None, {"input": input_tensor})[0]
-        probs = onnx_output[0]
-        pred_idx = int(np.argmax(probs))
-        pred_class = classes[pred_idx]
-        confidence = float(probs[pred_idx])
-
-        os.unlink(tmp_path)  # delete the temporary file
-        return {
-            "predicted_class": pred_class,
-            "confidence": confidence,
-            "probabilities": {cls: float(probs[i]) for i, cls in enumerate(classes)}
-        }
+        return await run_in_threadpool(classify, await file.read(), model_variant)
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
+
+@app.post("/models/{model_variant}/predict_with_llm")
 @app.post("/predict_with_llm")
-async def predict_with_llm(file: UploadFile = File(...)):
-    try:
-        # The classification section is the same as above.
-        contents = await file.read()
-        img = Image.open(io.BytesIO(contents)).convert("RGB")
-        temp_path = f"/tmp/temp_{file.filename}"
-        img.save(temp_path)
+async def predict_with_llm(file: UploadFile = File(...), model_variant: ModelVariant = variant):
+    result = await predict(file, model_variant)
+    pred_class = result["predicted_class"]
+    # Keep the classification score in the API response only.
+    prompt = f"""你是半導體晶圓缺陷分析助理。影像分類模型預測的類別為「{pred_class}」。
+你只收到類別名稱，沒有原始影像、製程參數、量測紀錄或良率資料。
+分類信心度只適用於影像分類，不能用來判定成因、預測良率或評估建議的可靠性。
+請勿提供信心度、百分比或虛構的製程參數、量測數據及良率數據。
 
-        input_tensor = preprocess_image_pil(temp_path, target_size)
-        onnx_output = sess.run(None, {"input": input_tensor})[0]
-        probs = onnx_output[0]
-        pred_idx = int(np.argmax(probs))
-        pred_class = classes[pred_idx]
-        confidence = float(probs[pred_idx])
-
-        os.remove(temp_path)
-
-        prompt = f"""
-        你是一個半導體晶圓缺陷分析專家。一張晶圓影像被分類為「{pred_class}」缺陷類別，信心度為 {confidence:.2%}。
-        請簡短說明此類缺陷的可能成因、對晶圓良率的影響，以及建議的檢查或改善措施。
-        """
-        llm_response = ask_ollama(prompt)
-
-        return {
-            "predicted_class": pred_class,
-            "confidence": confidence,
-            "llm_analysis": llm_response,
-            "probabilities": {cls: float(probs[i]) for i, cls in enumerate(classes)}
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+請使用繁體中文與台灣半導體產業常用術語，以四行作答，全文含標題限 300 字以內。
+圖樣特徵：說明此類別的一般特徵，避免聲稱已檢視本片影像。
+待驗證假設：最多提出一項可能的製程成因，明確標示為假設。資料不足時請說明，勿推定根因。
+潛在良率影響：僅以條件式描述，說明缺少哪些資料，不能斷定本片良率已下降。
+檢查與驗證：提出具體的比對方法，說明哪些證據可支持或排除上述假設。"""
+    result["llm_analysis"] = await run_in_threadpool(ask_ollama, prompt)
+    return result
 
 if __name__ == "__main__":
     import uvicorn

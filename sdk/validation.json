@@ -1,0 +1,90 @@
+{
+  "server_base_commit": "aba906dfc3e3904b397d9f188b47e2248b09620e",
+  "server_modified": true,
+  "server_sha256": "717fb8db42a7871c9e4321e75e2502d8ffff5503498d44206112ae8054da7350",
+  "wheel_sha256": "d069b2fec8672a4d1d8c1d5bae0bbb16f1094fc248f30f02bd8e639fd5e79f30",
+  "image_sha256": "64f38da27283c2c9025d63eb3e12ad9749a2315618cb0ce8fea47fbd82e20a84",
+  "live": [
+    {
+      "python": "3.10.6",
+      "sdk": "1.0.0",
+      "variant": "S",
+      "size": 384,
+      "image": "test.jpg",
+      "predicted_class": "Center",
+      "confidence": 0.9622320532798767,
+      "direct_match": true,
+      "commentary": "unavailable"
+    },
+    {
+      "python": "3.12.14",
+      "sdk": "1.0.0",
+      "variant": "S",
+      "size": 384,
+      "image": "test.jpg",
+      "predicted_class": "Center",
+      "confidence": 0.9622320532798767,
+      "direct_match": true,
+      "commentary": "unavailable"
+    },
+    {
+      "python": "3.11.9",
+      "sdk": "1.0.0",
+      "variant": "S",
+      "size": 384,
+      "image": "test.jpg",
+      "predicted_class": "Center",
+      "confidence": 0.9622320532798767,
+      "direct_match": true,
+      "commentary": "unavailable"
+    },
+    {
+      "python": "3.10.6",
+      "sdk": "1.0.0",
+      "variant": "M",
+      "size": 480,
+      "image": "test.jpg",
+      "predicted_class": "Center",
+      "confidence": 0.9867449402809143,
+      "direct_match": true,
+      "commentary": "unavailable"
+    },
+    {
+      "python": "3.12.14",
+      "sdk": "1.0.0",
+      "variant": "M",
+      "size": 480,
+      "image": "test.jpg",
+      "predicted_class": "Center",
+      "confidence": 0.9867449402809143,
+      "direct_match": true,
+      "commentary": "unavailable"
+    },
+    {
+      "python": "3.11.9",
+      "sdk": "1.0.0",
+      "variant": "M",
+      "size": 480,
+      "image": "test.jpg",
+      "predicted_class": "Center",
+      "confidence": 0.9867449402809143,
+      "direct_match": true,
+      "commentary": "unavailable"
+    }
+  ],
+  "unit_tests": {
+    "passed": {
+      "3.10.6": 25,
+      "3.11.9": 25,
+      "3.12.14": 25
+    },
+    "command": "python -m pytest -q sdk/tests",
+    "installed_wheel": true
+  },
+  "notes": [
+    "Windows, local modified server on temporary loopback ports. No release tag.",
+    "Direct POST /predict compared with both SDK prediction methods on java_client/test.jpg.",
+    "Ollama listed no installed models. Successful commentary tested with a mock only.",
+    "Server warning: label encoder saved with scikit-learn 1.6.1, loaded with 1.6.0."
+  ]
+}
