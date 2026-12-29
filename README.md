@@ -206,13 +206,13 @@ curl.exe -X POST -F "file=@java_client/test.jpg" http://127.0.0.1:8000/predict
 
 A successful request returns HTTP 200 and JSON containing `predicted_class`, `confidence`, and `probabilities`. Values depend on the supplied image and model.
 
-#### Java client inference result
+#### Cross-Language Wafer Defect Inference Using FastAPI and Java
 
-The Java client running on Microsoft OpenJDK 21 uploaded `java_client/test.jpg` to `POST /predict`. FastAPI returned **HTTP 200**. EfficientNetV2-S running in ONNX Runtime predicted **Center** with **96.22% confidence**, matching the curl result for the same image. This confidence applies to one prediction and does not measure overall accuracy.
+![Panel (a) shows the FastAPI server logging POST /predict. Panel (b) shows the Java client receiving HTTP 200 and the Center prediction.](docs/images/java-inference-s-4634dd9d.png)
 
-![FastAPI request log on the left and Java client output showing HTTP 200 and the Center prediction on the right](docs/images/java-inference-s-4634dd9d.png)
+**(a) Server.** The Python FastAPI server runs EfficientNetV2-S through ONNX Runtime to classify wafer images. **(b) Client.** The Java REST API client submitted `java_client/test.jpg` via `POST /predict` and received **HTTP 200**. The server predicted **Center** with **96.22% confidence**.
 
-The red message at the top right shows an earlier attempt before the JDK was on `PATH`. The successful compilation and response appear below it. The server also reported a scikit-learn version mismatch between the saved label encoder (1.6.1) and the runtime (1.6.0).
+The Java result matched the curl result for the same image. The confidence applies to this single prediction. The server also reported a scikit-learn version mismatch between the saved label encoder (1.6.1) and the runtime (1.6.0).
 
 #### Proposed Python SDK for wafer inference
 
