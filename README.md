@@ -204,6 +204,48 @@ curl.exe -X POST -F "file=@java_client/test.jpg" http://127.0.0.1:8000/predict
 
 A successful request returns HTTP 200 and JSON containing `predicted_class`, `confidence`, and `probabilities`. Values depend on the supplied image and model. Record actual responses when presenting results.
 
+#### Proposed Python SDK for wafer inference
+
+The [Java client](java_client/WaferDefectClient.java) demonstrates one upload from the command line. The proposed Python SDK would let applications reuse the same [inference API](inference_api.py) on port 8000. The server would continue to run ONNX inference and call Ollama. Python callers would need only the client package and a reachable server.
+
+**Status** — This is an implementation plan. The examples below describe the intended interface and a future wheel build. Use the Java or curl example above to test the API today.
+
+| Proposed method | Existing endpoint | Expected result |
+| --- | --- | --- |
+| `client.health()` | `GET /health` | `status`, `variant`, and `target_size`. This checks service availability without running inference. |
+| `client.predict(path)` | `POST /predict` | `predicted_class`, `confidence`, and a `probabilities` mapping keyed by class. |
+| `client.predict_with_llm(path)` | `POST /predict_with_llm` | The same prediction fields plus `llm_analysis`. |
+
+**Example for the planned package**
+
+```python
+from wafer_ai_sdk import WaferClient
+
+client = WaferClient(base_url="http://127.0.0.1:8000", timeout=30)
+print(client.health().variant)
+
+result = client.predict("wafer.jpg")
+print(result.predicted_class, result.confidence)
+```
+
+**Implementation and release checklist**
+
+1. Create `sdk/pyproject.toml` with a build backend, distribution name `wafer-ai-sdk`, version, supported Python versions, and an HTTP dependency such as `httpx`. Export `WaferClient`, typed results, and exceptions from `sdk/src/wafer_ai_sdk/__init__.py`.
+2. Send each image as multipart field `file`. Close the file after each request, validate response fields, and distinguish missing files, timeouts, connection failures, HTTP errors, and malformed responses. Preserve the HTTP status and server detail when available.
+3. Allow a longer timeout for commentary. Ollama alone can take up to the server's 30-second timeout. Preserve the prediction and flag empty or failed commentary even when HTTP returns 200. Resolve the server's temporary-file issue described above before claiming Windows support for this method.
+4. Use `pytest` with mocked responses for all three methods, including upload field names, errors, and timeouts. Test the installed wheel in a clean environment on each supported Python version. Against both S and M servers, compare predictions with direct API calls for the same image. Record the SDK version, server commit, and results.
+5. Document installation, examples, and supported server versions in `sdk/README.md`. Use semantic versioning and record breaking interface changes in a changelog. Consider batch prediction, an async client, and local ONNX inference after the HTTP client passes these checks.
+
+**Planned build and installation** — From the repository root once `sdk/` exists, using version `1.0.0` as an example only.
+
+```powershell
+python -m pip install build
+python -m build --wheel --outdir dist sdk
+python -m venv .venv-sdk-test
+.\.venv-sdk-test\Scripts\python.exe -m pip install .\dist\wafer_ai_sdk-1.0.0-py3-none-any.whl pytest
+.\.venv-sdk-test\Scripts\python.exe -m pytest sdk/tests
+```
+
 ### 5. Run the image inference API with Docker
 
 The current Dockerfile launches Uvicorn on port 8000. Run it as an API service and upload an image by HTTP; do not append an image path to `docker run`.
