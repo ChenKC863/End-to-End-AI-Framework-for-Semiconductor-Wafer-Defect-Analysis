@@ -293,7 +293,7 @@ Start the updated server as described in section 4 with `OLLAMA_MODEL` set to `l
 ```powershell
 # Download once if the model is missing, then warm it up.
 ollama pull llama3.2:3b
-ollama run llama3.2:3b "你好"
+ollama run llama3.2:3b "簡短介紹半導體晶圓缺陷"
 
 # Choose a classifier for each request.
 .\.venv-sdk-demo\Scripts\python.exe sdk/example.py --variant M
